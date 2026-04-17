@@ -1,0 +1,34 @@
+{
+  "goku_aura": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:goku_aura" ]
+  },
+
+  "kamehameha": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:kamehameha" ]
+  },
+
+  "teleport": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:teleport" ]
+  },
+
+  "kaioken": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:kaioken" ]
+  },
+
+  "genkidama": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:genkidama" ]
+  },
+
+  "goku_punch": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:goku_punch"
+    ]
+  }
+
+}
