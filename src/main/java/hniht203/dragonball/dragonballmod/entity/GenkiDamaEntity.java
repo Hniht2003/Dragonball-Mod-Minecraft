@@ -1,5 +1,6 @@
 package hniht203.dragonball.dragonballmod.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -9,6 +10,7 @@ import net.minecraft.world.phys.HitResult;
 import org.joml.Vector3f;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 public class GenkiDamaEntity extends ThrowableItemProjectile {
     private float damageMultiplier = 1.0F;
@@ -33,14 +35,31 @@ public class GenkiDamaEntity extends ThrowableItemProjectile {
         if (!this.level().isClientSide) {
             float damage = 50000.0F * this.damageMultiplier;
 
-            // 1. SÁT THƯƠNG MÔI TRƯỜNG: Vụ nổ khổng lồ phá hủy địa hình (Bán kính 20)
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 25.0F, Level.ExplosionInteraction.TNT);
+            // 1. SÁT THƯƠNG MÔI TRƯỜNG: Nổ mồi bằng hệ thống game
+            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 25.0F, Level.ExplosionInteraction.MOB);
 
-            // 2. ÉP SÁT THƯƠNG CHUẨN LÊN THỰC THỂ
+            // [MỚI] THUẬT TOÁN HỦY DIỆT MỌI THỨ (KỂ CẢ BEDROCK)
+            int radius = 25; // Bán kính quả cầu hủy diệt
+            BlockPos center = this.blockPosition();
+            for (int x = -radius; x <= radius; x++) {
+                for (int y = -radius; y <= radius; y++) {
+                    for (int z = -radius; z <= radius; z++) {
+                        // Kiểm tra nếu khối này nằm trong hình cầu
+                        if (x * x + y * y + z * z <= radius * radius) {
+                            BlockPos targetPos = center.offset(x, y, z);
+                            // Xóa sạch mọi thứ thành Khí (AIR), kể cả Bedrock (Ngoại trừ block Không khí)
+                            if (!this.level().getBlockState(targetPos).isAir()) {
+                                this.level().setBlockAndUpdate(targetPos, Blocks.AIR.defaultBlockState());
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. SÁT THƯƠNG THỰC THỂ
             java.util.List<LivingEntity> entities = this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(50.0D));
             for (LivingEntity e : entities) {
                 if (e != this.getOwner()) {
-                    // Dùng damageSources().generic() để xuyên mọi loại giáp và kháng nổ
                     e.hurt(this.level().damageSources().generic(), damage);
                 }
             }
@@ -57,7 +76,7 @@ public class GenkiDamaEntity extends ThrowableItemProjectile {
             for (int i = 0; i < 150; i++) {
                 double angle1 = this.random.nextDouble() * Math.PI * 2;
                 double angle2 = this.random.nextDouble() * Math.PI * 2;
-                double radius = 12.0; // Giữ quả cầu khổng lồ trong lúc bay
+                double radius = 12.0;
                 double x = radius * Math.sin(angle1) * Math.cos(angle2);
                 double y = radius * Math.sin(angle1) * Math.sin(angle2);
                 double z = radius * Math.cos(angle1);

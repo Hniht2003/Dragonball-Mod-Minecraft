@@ -1,5 +1,6 @@
 package hniht203.dragonball.dragonballmod.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.EntityType;
@@ -8,8 +9,11 @@ import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 public class KamehamehaEntity extends ThrowableItemProjectile {
@@ -30,23 +34,21 @@ public class KamehamehaEntity extends ThrowableItemProjectile {
     }
 
     @Override
-    protected Item getDefaultItem() { return Items.SEA_LANTERN; } // Dùng Sea Lantern cho nó sáng xanh
+    protected Item getDefaultItem() { return Items.SEA_LANTERN; }
 
     @Override
     public void tick() {
         super.tick();
         if (this.level().isClientSide) {
-            // Màu Xanh Cyan đặc sáng
             Vector3f cyanColor = new Vector3f(0.0f, 1.0f, 1.0f);
-            for (int i = 0; i < 50; i++) { // Tăng mật độ hạt lên 50
-                double offsetX = (this.random.nextDouble() - 0.5) * 4.0; // Rộng hơn Ki Blast (4.0 so với 1.5)
+            for (int i = 0; i < 50; i++) {
+                double offsetX = (this.random.nextDouble() - 0.5) * 4.0;
                 double offsetY = (this.random.nextDouble() - 0.5) * 4.0;
                 double offsetZ = (this.random.nextDouble() - 0.5) * 4.0;
 
                 this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(cyanColor, 5.0f),
                         this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, 0, 0);
 
-                // Hạt Flash tạo lõi trắng chói lòa
                 if (i % 5 == 0) {
                     this.level().addParticle(net.minecraft.core.particles.ParticleTypes.FLASH,
                             this.getX(), this.getY(), this.getZ(), 0, 0, 0);
@@ -58,15 +60,43 @@ public class KamehamehaEntity extends ThrowableItemProjectile {
     @Override
     protected void onHit(HitResult result) {
         if (!this.level().isClientSide) {
-            // Sát thương cực đại: 500 (250 tim) - Chết ngay lập tức hầu hết các mob
-            // Đổi 500.0F gốc thành 500.0F nhân với hệ số của Goku
             float damage = 10000.0F * this.damageMultiplier;
-            AABB area = this.getBoundingBox().inflate(8.0D); // Nổ lan 8 block
+
+            // Sát thương thực thể
+            AABB area = this.getBoundingBox().inflate(12.0D);
             this.level().getEntitiesOfClass(LivingEntity.class, area).forEach(e -> {
                 if (e != this.getOwner()) e.hurt(this.damageSources().magic(), damage);
             });
 
-            // Vụ nổ siêu lớn (Cấp độ 10 - Gấp đôi TNT)
+            // [MỚI] TIA LASER PHÁ HỦY ĐỊA HÌNH
+            Vec3 impactPos = result.getLocation(); // Vị trí chạm nổ
+            Vec3 direction = this.getDeltaMovement().normalize(); // Hướng bay của tia Kame
+            int length = 50; // Chiều dài đường hầm khoét được
+            int radius = 5;  // Độ rộng của tia Kame
+
+            // Khoét một đường hầm hình trụ dọc theo hướng bay
+            for (int step = 0; step < length; step++) {
+                Vec3 centerAtStep = impactPos.add(direction.scale(step));
+
+                for (int x = -radius; x <= radius; x++) {
+                    for (int y = -radius; y <= radius; y++) {
+                        for (int z = -radius; z <= radius; z++) {
+                            // Tạo thành hình trụ tròn
+                            if (x * x + y * y + z * z <= radius * radius) {
+                                BlockPos targetPos = BlockPos.containing(centerAtStep.x + x, centerAtStep.y + y, centerAtStep.z + z);
+                                BlockState state = this.level().getBlockState(targetPos);
+
+                                // Nếu không phải Không Khí VÀ không phải Đá Nền (Bedrock) -> Phá hủy!
+                                if (!state.isAir() && !state.is(Blocks.BEDROCK)) {
+                                    this.level().setBlockAndUpdate(targetPos, Blocks.AIR.defaultBlockState());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Nổ kèm hiệu ứng mồi
             this.level().explode(this, this.getX(), this.getY(), this.getZ(), 10.0F, Level.ExplosionInteraction.MOB);
             this.discard();
         }

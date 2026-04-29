@@ -29,6 +29,22 @@
     "sounds": [
       "dragonballmod:goku_punch"
     ]
+  },
+
+  "goku_scream_ssj1": {
+    "category": "hostile",
+    "sounds": [ "dragonballmod:goku_scream_ssj1" ]
+  },
+
+  "ssj1": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:ssj1"
+    ]
   }
+
+
+
+
 
 }

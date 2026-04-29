@@ -3,6 +3,7 @@ package hniht203.dragonball.dragonballmod.entity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -26,6 +27,7 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -35,10 +37,15 @@ import java.util.EnumSet;
 import java.util.List;
 
 public class GokuEntity extends Monster {
+    public static final EntityDataAccessor<Integer> FORM_LEVEL = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.INT);
+
     private static final EntityDataAccessor<Boolean> IS_CHARGING_KI = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> IS_TRANSFORMING = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> IS_CASTING_KAME = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> IS_CASTING_SOLAR = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> IS_POWERED_UP = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> IS_CASTING_DRAGON_FIST = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<Boolean> HAS_AURA = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final EntityDataAccessor<Integer> KAIOKEN_LEVEL = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> IS_CHARGING_KAIOKEN = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
@@ -46,75 +53,145 @@ public class GokuEntity extends Monster {
     private static final EntityDataAccessor<Boolean> IS_CASTING_GENKI_DAMA = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> GENKI_DAMA_TICKS = SynchedEntityData.defineId(GokuEntity.class, EntityDataSerializers.INT);
 
-    // [CẬP NHẬT] Thanh máu Boss màu Trắng, Tên màu Trắng (Mặc định có viền đen)
     private final ServerBossEvent bossEvent = (ServerBossEvent) (new ServerBossEvent(
             Component.literal("Son Goku").withStyle(Style.EMPTY.withColor(ChatFormatting.WHITE)),
             BossEvent.BossBarColor.WHITE,
             BossEvent.BossBarOverlay.PROGRESS)).setDarkenScreen(true);
 
     public int combatTimer = 0;
-    private int powerUpDuration = 0;
+    public int kiChargeCooldown = 0;
+    public int auraDuration = 0;
 
     private int kaiokenTicks = 0;
-    private boolean usedKaioken10 = false;
-    private boolean usedKaioken20 = false;
     public int pendingKaiokenLevel = 0;
+
+    public boolean used75Charge = false;
+    public boolean usedKaioken50 = false;
+    public boolean usedKaioken25 = false;
 
     private int stuckCheckTimer = 0;
     private Vec3 lastPos = Vec3.ZERO;
     private int debuffTimer = 0;
+    private boolean isFirstTick = true;
 
     public GokuEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         this.setMaxUpStep(1.2F);
-        // [CẬP NHẬT] Tên trên đầu màu Trắng viền đen
-        this.setCustomName(Component.literal("Son Goku").withStyle(ChatFormatting.WHITE));
-        this.setCustomNameVisible(true);
-        // [CẬP NHẬT] Không bao giờ bị biến mất (Despawn) khi người chơi đi xa
+        this.setCustomNameVisible(false); // Ẩn tên nhỏ vì đã có bossbar HP
         this.setPersistenceRequired();
     }
 
-    // Ghi đè hàm xóa Mob ở khoảng cách xa
     @Override
-    public boolean removeWhenFarAway(double pDistanceToClosestPlayer) { return false; }
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("FormLevel", this.entityData.get(FORM_LEVEL));
+        tag.putBoolean("HasAura", this.entityData.get(HAS_AURA));
+        tag.putInt("KaiokenLevel", this.entityData.get(KAIOKEN_LEVEL));
+        tag.putBoolean("Used75Charge", this.used75Charge);
+        tag.putBoolean("UsedKaioken50", this.usedKaioken50);
+        tag.putBoolean("UsedKaioken25", this.usedKaioken25);
+    }
 
     @Override
-    public boolean causeFallDamage(float pFallDistance, float pMultiplier, DamageSource pSource) { return false; }
-    @Override
-    protected void checkFallDamage(double pY, boolean pOnGround, BlockState pState, BlockPos pPos) { }
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+
+        int savedForm = tag.getInt("FormLevel");
+        if (savedForm == 0) savedForm = 1;
+        this.entityData.set(FORM_LEVEL, savedForm);
+
+        this.entityData.set(HAS_AURA, tag.getBoolean("HasAura"));
+        this.entityData.set(KAIOKEN_LEVEL, tag.getInt("KaiokenLevel"));
+        this.used75Charge = tag.getBoolean("Used75Charge");
+        this.usedKaioken50 = tag.getBoolean("UsedKaioken50");
+        this.usedKaioken25 = tag.getBoolean("UsedKaioken25");
+
+        this.updateStatsByForm(this.entityData.get(FORM_LEVEL), false);
+
+        if (tag.contains("Health", 99)) {
+            this.setHealth(tag.getFloat("Health"));
+        }
+    }
+
+    @Override public boolean removeWhenFarAway(double pDistanceToClosestPlayer) { return false; }
+    @Override public boolean causeFallDamage(float pFallDistance, float pMultiplier, DamageSource pSource) { return false; }
+    @Override protected void checkFallDamage(double pY, boolean pOnGround, BlockState pState, BlockPos pPos) { }
 
     @Override
     protected void defineSynchedData() {
         super.defineSynchedData();
+        this.entityData.define(FORM_LEVEL, 1);
         this.entityData.define(IS_CHARGING_KI, false);
+        this.entityData.define(IS_TRANSFORMING, false);
         this.entityData.define(IS_CASTING_KAME, false);
         this.entityData.define(IS_CASTING_SOLAR, false);
-        this.entityData.define(IS_POWERED_UP, false);
+        this.entityData.define(IS_CASTING_DRAGON_FIST, false);
+        this.entityData.define(HAS_AURA, false);
         this.entityData.define(KAIOKEN_LEVEL, 0);
         this.entityData.define(IS_CHARGING_KAIOKEN, false);
         this.entityData.define(IS_CASTING_GENKI_DAMA, false);
         this.entityData.define(GENKI_DAMA_TICKS, 0);
     }
 
+    // [QUAN TRỌNG] Ép Client cập nhật Máu và Skin ngay khi Form thay đổi
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> pKey) {
+        super.onSyncedDataUpdated(pKey);
+        if (FORM_LEVEL.equals(pKey)) {
+            this.updateStatsByForm(this.entityData.get(FORM_LEVEL), false);
+        }
+    }
+
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
-                .add(Attributes.MAX_HEALTH, 50000.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.4D)
-                .add(Attributes.ATTACK_DAMAGE, 1000.0D)
-                .add(Attributes.FOLLOW_RANGE, 100.0D)
+                .add(Attributes.MAX_HEALTH, 50.0D) // Giới hạn ảo của MC
+                .add(Attributes.MOVEMENT_SPEED, 0.40D)
+                .add(Attributes.ATTACK_DAMAGE, 10.0D)
+                .add(Attributes.FOLLOW_RANGE, 120.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.8D)
                 .add(Attributes.ATTACK_KNOCKBACK, 4.0D)
-                .add(Attributes.ARMOR, 20.0D)
-                .add(Attributes.ARMOR_TOUGHNESS, 10.0D);
+                .add(Attributes.ARMOR, 10.0D)
+                .add(Attributes.ARMOR_TOUGHNESS, 5.0D);
+    }
+
+    public void updateStatsByForm(int formLevel, boolean fullHeal) {
+        double hp = 50.0D; double damage = 20.0D; double speed = 0.40D; double armor = 10.0D; double toughness = 5.0D;
+
+        if (formLevel == 2) {
+            hp = 250.0D; damage = 50.0D; speed = 0.60D; armor = 20.0D; toughness = 10.0D;
+        } else if (formLevel == 3) {
+            hp = 500.0D; damage = 100.0D; speed = 0.80D; armor = 30.0D; toughness = 15.0D;
+        }
+
+        int kaiokenLvl = this.entityData.get(KAIOKEN_LEVEL);
+        if (kaiokenLvl > 0) {
+            speed += (kaiokenLvl == 40 ? 0.80D : (kaiokenLvl == 30 ? 0.60D : (kaiokenLvl == 20 ? 0.45D : 0.30D)));
+            damage *= (kaiokenLvl == 40 ? 3.0D : (kaiokenLvl == 30 ? 2.5D : (kaiokenLvl == 20 ? 1.8D : 1.3D)));
+            armor *= 0.5D;
+        }
+
+        this.getAttribute(Attributes.MAX_HEALTH).setBaseValue(hp);
+        this.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(damage);
+        this.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
+        this.getAttribute(Attributes.ARMOR).setBaseValue(armor);
+        this.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(toughness);
+
+        if (fullHeal) {
+            this.setHealth((float) hp);
+        }
     }
 
     public float getPowerMultiplier() {
         float healthPct = this.getHealth() / this.getMaxHealth();
         float saiyanBuff = 1.0f + (1.0f - healthPct) * 2.0f;
         int level = this.entityData.get(KAIOKEN_LEVEL);
-        float kaiokenMul = (level == 20) ? 20.0F : (level == 10 ? 10.0F : 1.0F);
-        float superMul = this.entityData.get(IS_POWERED_UP) ? 3.0F : 1.0F;
-        return kaiokenMul * superMul * saiyanBuff;
+        float kaiokenMul = (level == 40) ? 40.0F : (level == 30 ? 30.0F : (level == 20 ? 20.0F : (level == 10 ? 10.0F : 1.0F)));
+
+        int form = this.entityData.get(FORM_LEVEL);
+        if (form == 2) saiyanBuff *= 2.0f;
+        if (form == 3) saiyanBuff *= 4.0f;
+
+        return kaiokenMul * saiyanBuff;
     }
 
     @Override
@@ -124,67 +201,127 @@ public class GokuEntity extends Monster {
         this.goalSelector.addGoal(1, new GokuCombatGoal(this));
         this.goalSelector.addGoal(2, new WaterAvoidingRandomStrollGoal(this, 0.7D));
         this.goalSelector.addGoal(3, new RandomLookAroundGoal(this));
-        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
-        this.targetSelector.addGoal(2, new HurtByTargetGoal(this).setAlertOthers());
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, GokuEntity.class, true));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
+        this.targetSelector.addGoal(3, new HurtByTargetGoal(this).setAlertOthers());
     }
 
     @Override
     public void tick() {
+        if (this.isFirstTick) {
+            this.updateStatsByForm(this.entityData.get(FORM_LEVEL), false);
+            if (this.getHealth() <= 1.0f) {
+                this.setHealth(this.getMaxHealth());
+            }
+            this.isFirstTick = false;
+        }
+
         super.tick();
-        this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
 
+        // [TÍNH NĂNG] HIỆN SỐ MÁU KHỦNG TRÊN BOSS BAR
         if (!this.level().isClientSide) {
-            float healthPct = this.getHealth() / this.getMaxHealth();
-            if (healthPct <= 0.25f && !usedKaioken20) { this.pendingKaiokenLevel = 20; this.usedKaioken20 = true; }
-            else if (healthPct <= 0.50f && !usedKaioken10 && !usedKaioken20 && this.pendingKaiokenLevel == 0) { this.pendingKaiokenLevel = 10; this.usedKaioken10 = true; }
+            int form = this.entityData.get(FORM_LEVEL);
+            long displayMultiplier = (form == 1) ? 1000 : 10000;
 
+            long currentHpDisplay = (long) Math.ceil(this.getHealth()) * displayMultiplier;
+            long maxHpDisplay = (long) this.getMaxHealth() * displayMultiplier;
+            String hpText = String.format(" - %,d / %,d HP", currentHpDisplay, maxHpDisplay);
+
+            if (form == 3) {
+                this.bossEvent.setName(Component.literal("Super Saiyan 2 Goku" + hpText).withStyle(ChatFormatting.YELLOW));
+                this.bossEvent.setColor(BossEvent.BossBarColor.WHITE);
+            } else if (form == 2) {
+                this.bossEvent.setName(Component.literal("Super Saiyan Goku" + hpText).withStyle(ChatFormatting.GOLD));
+                this.bossEvent.setColor(BossEvent.BossBarColor.YELLOW);
+            } else {
+                this.bossEvent.setName(Component.literal("Son Goku" + hpText).withStyle(ChatFormatting.WHITE));
+                this.bossEvent.setColor(BossEvent.BossBarColor.WHITE);
+            }
+            this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
+
+            float healthPct = this.getHealth() / this.getMaxHealth();
             int currentKaioken = this.entityData.get(KAIOKEN_LEVEL);
-            if (currentKaioken > 0) {
-                this.kaiokenTicks++;
-                if (this.kaiokenTicks > (currentKaioken == 10 ? 1200 : 600)) deactivateKaioken();
+
+            if (!this.entityData.get(IS_TRANSFORMING)) {
+                if (form == 3) {
+                    if (healthPct <= 0.25f && !this.usedKaioken25) {
+                        this.pendingKaiokenLevel = 40;
+                        this.usedKaioken25 = true;
+                    } else if (healthPct <= 0.50f && !this.usedKaioken50 && this.pendingKaiokenLevel == 0) {
+                        this.pendingKaiokenLevel = 30;
+                        this.usedKaioken50 = true;
+                    }
+                } else if (form == 2) {
+                    if (healthPct <= 0.25f && !this.usedKaioken25) {
+                        this.pendingKaiokenLevel = 30;
+                        this.usedKaioken25 = true;
+                    } else if (healthPct <= 0.50f && !this.usedKaioken50 && this.pendingKaiokenLevel == 0) {
+                        this.pendingKaiokenLevel = 20;
+                        this.usedKaioken50 = true;
+                    }
+                } else {
+                    if (healthPct <= 0.25f && !this.usedKaioken25) {
+                        this.pendingKaiokenLevel = 20;
+                        this.usedKaioken25 = true;
+                    } else if (healthPct <= 0.50f && !this.usedKaioken50 && this.pendingKaiokenLevel == 0) {
+                        this.pendingKaiokenLevel = 10;
+                        this.usedKaioken50 = true;
+                    }
+                }
             }
 
-            // ================== BẢO VỆ THE VOID (HỐ ĐEN) ==================
-            // Nếu rơi quá giới hạn The End/Overworld -> Bật lơ lửng, bay ngược lên
+            if (this.kiChargeCooldown > 0) this.kiChargeCooldown--;
+
+            if (this.entityData.get(HAS_AURA)) {
+                this.auraDuration++;
+                if (this.auraDuration > 1200) {
+                    this.entityData.set(HAS_AURA, false);
+                    this.auraDuration = 0;
+                }
+            }
+
+            if (currentKaioken > 0) {
+                this.kaiokenTicks++;
+                int maxTicks = (currentKaioken == 10) ? 1200 : ((currentKaioken == 20) ? 1000 : 800);
+                if (this.kaiokenTicks > maxTicks) deactivateKaioken();
+            }
+
+            if (form >= 2) {
+                this.setAirSupply(this.getMaxAirSupply());
+                if (this.horizontalCollision || this.isInWater()) {
+                    this.setDeltaMovement(this.getDeltaMovement().add(0, 0.3, 0));
+                }
+            }
+
+            if (this.getTarget() != null && this.getTarget().isAlive()) {
+                this.combatTimer++;
+            } else {
+                this.combatTimer = 0;
+                if (this.getHealth() < this.getMaxHealth() && this.tickCount % 20 == 0) {
+                    this.heal(this.getMaxHealth() * 0.01F);
+                }
+            }
+
             if (this.getY() < this.level().getMinBuildHeight() - 10) {
                 this.setNoGravity(true);
-                this.setDeltaMovement(0, 1.5, 0); // Vọt lên
-                if (this.tickCount % 10 == 0) {
-                    this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 1.0F);
-                    // Ép vị trí về bề mặt an toàn cao nhất của tọa độ hiện tại
+                this.setDeltaMovement(this.getDeltaMovement().multiply(0.8, 0, 0.8).add(0, 0.1, 0));
+                if (this.tickCount % 20 == 0) {
                     BlockPos surfacePos = this.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this.blockPosition());
-                    this.teleportTo(surfacePos.getX(), surfacePos.getY() + 1, surfacePos.getZ());
+                    if (surfacePos.getY() > this.level().getMinBuildHeight()) {
+                        this.teleportTo(surfacePos.getX(), surfacePos.getY() + 1, surfacePos.getZ());
+                        this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 1.0F);
+                    }
                 }
-            } else if (!this.entityData.get(IS_CASTING_GENKI_DAMA)) {
+            } else if (!this.entityData.get(IS_CASTING_GENKI_DAMA) && !this.entityData.get(IS_CHARGING_KI) && !this.entityData.get(IS_CHARGING_KAIOKEN) && !this.entityData.get(IS_CASTING_DRAGON_FIST)) {
                 this.setNoGravity(false);
             }
 
-            // ================== SINH TỒN & PHÁ KHỐNG CHẾ ==================
-
-                // [MỚI] CHỐNG BỊ CÁT/SỎI ĐÈ HOẶC KẸT TRONG TƯỜNG (SUFFOCATION)
-            if (this.tickCount % 10 == 0) { // Quét kiểm tra mỗi nửa giây
+            if (this.tickCount % 10 == 0) {
                 BlockPos headPos = BlockPos.containing(this.getX(), this.getEyeY(), this.getZ());
-                // Nếu khối ở ngay vị trí đầu của Goku là khối đặc (Cát, sỏi, đá...)
                 if (this.level().getBlockState(headPos).isSolidRender(this.level(), headPos)) {
-                    // Quét tìm bề mặt an toàn cao nhất ở ngay tọa độ đó
                     BlockPos safeSurf = this.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this.blockPosition());
-
-                    // Dịch chuyển thẳng lên trên bề mặt đó
                     this.teleportTo(safeSurf.getX(), safeSurf.getY() + 1, safeSurf.getZ());
-
-                    // Phát tiếng nổ (kiểu gồng Ki phá cát bay ra)
                     this.playSound(SoundEvents.GENERIC_EXPLODE, 1.0F, 1.5F);
-                }
-            }
-
-            if (this.getAirSupply() < this.getMaxAirSupply() / 2) {
-                this.setDeltaMovement(this.getDeltaMovement().add(0, 0.2, 0));
-                if (this.getAirSupply() < this.getMaxAirSupply() / 5) {
-                    // Dịch chuyển thẳng lên bề mặt cao nhất của hòn đảo/đất liền
-                    BlockPos safeAir = this.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this.blockPosition());
-                    this.teleportTo(safeAir.getX(), safeAir.getY() + 1, safeAir.getZ());
-                    this.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.TELEPORT.get(), 1.0F, 1.0F);
-                    this.setAirSupply(this.getMaxAirSupply());
                 }
             }
 
@@ -198,9 +335,8 @@ public class GokuEntity extends Monster {
                 }
             } else { this.debuffTimer = 0; }
 
-            // Phá Hố Đen / Trói chân (Hard CC) & Chống kẹt hang
             if (this.getTarget() != null) {
-                boolean isCasting = this.entityData.get(IS_CASTING_GENKI_DAMA) || this.entityData.get(IS_CASTING_KAME) || this.entityData.get(IS_CASTING_SOLAR);
+                boolean isCasting = this.entityData.get(IS_CASTING_GENKI_DAMA) || this.entityData.get(IS_CASTING_KAME) || this.entityData.get(IS_CASTING_SOLAR) || this.entityData.get(IS_CASTING_DRAGON_FIST);
                 if (!isCasting) {
                     this.stuckCheckTimer++;
                     if (this.stuckCheckTimer >= 40) {
@@ -210,9 +346,8 @@ public class GokuEntity extends Monster {
                             for (LivingEntity e : near) {
                                 if (e != this) e.knockback(3.0D, this.getX() - e.getX(), this.getZ() - e.getZ());
                             }
-                            // Bị kẹt -> Dịch chuyển thẳng ra bề mặt thoáng nhất gần mục tiêu
-                            BlockPos targetSurf = this.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this.getTarget().blockPosition());
-                            this.teleportTo(targetSurf.getX() + (this.random.nextDouble() - 0.5) * 8, targetSurf.getY() + 1, targetSurf.getZ() + (this.random.nextDouble() - 0.5) * 8);
+                            LivingEntity target = this.getTarget();
+                            this.teleportTo(target.getX() + (this.random.nextDouble() - 0.5) * 8, target.getY() + 1, target.getZ() + (this.random.nextDouble() - 0.5) * 8);
                             this.playSound(SoundEvents.GENERIC_EXPLODE, 2.0F, 1.0F);
                         }
                         this.lastPos = this.position();
@@ -220,33 +355,67 @@ public class GokuEntity extends Monster {
                     }
                 }
             }
-
-            if (this.getTarget() != null && this.getTarget().isAlive()) {
-                this.combatTimer++;
-                if (this.entityData.get(IS_POWERED_UP)) {
-                    this.powerUpDuration++;
-                    if (this.powerUpDuration > 2400) resetPowerUp();
-                }
-            } else {
-                this.combatTimer = 0;
-                if (this.getHealth() < this.getMaxHealth() && this.tickCount % 20 == 0) {
-                    this.heal(this.getMaxHealth() * 0.01F);
-                }
-            }
         } else { renderParticles(); }
     }
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (this.entityData.get(IS_CHARGING_KI) || this.entityData.get(IS_CHARGING_KAIOKEN)) {
+        if (this.entityData.get(IS_CHARGING_KI) || this.entityData.get(IS_CHARGING_KAIOKEN) || this.entityData.get(IS_TRANSFORMING) || this.entityData.get(IS_CASTING_DRAGON_FIST)) {
             return false;
         }
         if (source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) return false;
+
         if (source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) || source.is(net.minecraft.tags.DamageTypeTags.IS_DROWNING)) {
             amount *= 0.2F;
         }
         if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR)) {
-            amount *= 0.1F;
+            amount *= 0.5F;
+        }
+
+        int myForm = this.entityData.get(FORM_LEVEL);
+        if (source.getEntity() instanceof GokuEntity) {
+            GokuEntity attacker = (GokuEntity) source.getEntity();
+            int attackerForm = attacker.entityData.get(FORM_LEVEL);
+
+            int diff = attackerForm - myForm;
+            amount *= 0.05F;
+            float maxCap = this.getMaxHealth() * 0.02F;
+
+            if (diff == 1) {
+                amount *= 2.0F;
+                maxCap = this.getMaxHealth() * 0.08F;
+            } else if (diff >= 2) {
+                amount *= 4.0F;
+                maxCap = this.getMaxHealth() * 0.15F;
+            } else if (diff == -1) {
+                amount *= 0.2F;
+            } else if (diff <= -2) {
+                amount *= 0.05F;
+            }
+
+            if (amount > maxCap) amount = maxCap;
+
+        } else {
+            amount *= 0.05F;
+            float maxBossDmg = this.getMaxHealth() * 0.05F;
+            if (amount > maxBossDmg) amount = maxBossDmg;
+        }
+
+        if (myForm < 3 && this.getHealth() - amount <= 0) {
+            if (!this.level().isClientSide) {
+                this.entityData.set(FORM_LEVEL, myForm + 1);
+                this.entityData.set(IS_TRANSFORMING, true);
+
+                this.updateStatsByForm(myForm + 1, false);
+                this.setHealth(1.0F);
+
+                this.entityData.set(HAS_AURA, false);
+                this.used75Charge = false;
+                this.usedKaioken50 = false;
+                this.usedKaioken25 = false;
+                this.pendingKaiokenLevel = 0;
+            }
+            return false;
         }
 
         boolean flag = super.hurt(source, amount);
@@ -254,45 +423,117 @@ public class GokuEntity extends Monster {
         return flag;
     }
 
-    @Override
-    public void startSeenByPlayer(ServerPlayer player) { super.startSeenByPlayer(player); this.bossEvent.addPlayer(player); }
-    @Override
-    public void stopSeenByPlayer(ServerPlayer player) { super.stopSeenByPlayer(player); this.bossEvent.removePlayer(player); }
+    @Override public void startSeenByPlayer(ServerPlayer player) { super.startSeenByPlayer(player); this.bossEvent.addPlayer(player); }
+    @Override public void stopSeenByPlayer(ServerPlayer player) { super.stopSeenByPlayer(player); this.bossEvent.removePlayer(player); }
 
     public void activateKaioken(int level) {
         this.entityData.set(KAIOKEN_LEVEL, level);
         this.kaiokenTicks = 0;
-        this.playSound(SoundEvents.GENERIC_EXPLODE, 3.0F, level == 20 ? 0.8F : 1.2F);
+        this.updateStatsByForm(this.entityData.get(FORM_LEVEL), false);
+        this.playSound(SoundEvents.GENERIC_EXPLODE, 3.0F, level >= 20 ? 0.8F : 1.2F);
     }
 
     private void deactivateKaioken() {
         this.entityData.set(KAIOKEN_LEVEL, 0);
         this.kaiokenTicks = 0;
+        this.updateStatsByForm(this.entityData.get(FORM_LEVEL), false);
     }
 
     private void renderParticles() {
+        int form = this.entityData.get(FORM_LEVEL);
+        boolean isSSJ1 = form == 2;
+        boolean isSSJ2 = form == 3;
+        int kaiokenLvl = this.entityData.get(KAIOKEN_LEVEL);
+
+        // [SẤM SÉT MẶC ĐỊNH SSJ2]
+        if (isSSJ2) {
+            // Tăng từ 0.4f lên 1.0f -> Tick nào cũng giật sét (100% cơ hội)
+            if (this.random.nextFloat() < 1.0f) {
+                // Tăng số lượng hạt sét mỗi lần giật: từ (3)+1 lên (5)+3 -> Tạo 3 đến 7 tia sét cùng lúc
+                int sparkCount = this.random.nextInt(5) + 3;
+                for (int s = 0; s < sparkCount; s++) {
+                    this.level().addParticle(ParticleTypes.ELECTRIC_SPARK,
+                            this.getRandomX(1.3), this.getRandomY() + 0.5, this.getRandomZ(1.3), 0, 0, 0);
+                }
+            }
+        }
+
+        if (this.entityData.get(IS_CASTING_DRAGON_FIST)) {
+            double time = this.tickCount * 0.8;
+            for (int j = 0; j < 2; j++) {
+                double offsetAngle = j * Math.PI;
+                double radius = 1.0 + (this.tickCount % 30) * 0.05;
+                double x = Math.cos(time + offsetAngle) * radius;
+                double z = Math.sin(time + offsetAngle) * radius;
+                double y = (this.tickCount % 30) * 0.1;
+
+                this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.8f, 0.0f), 2.5f),
+                        this.getX() + x, this.getY() + y, this.getZ() + z, 0, 0.2, 0);
+            }
+            this.level().addParticle(ParticleTypes.END_ROD, this.getRandomX(1.5), this.getRandomY(), this.getRandomZ(1.5), 0, 0.3, 0);
+            this.level().addParticle(ParticleTypes.FLAME, this.getRandomX(1.0), this.getRandomY(), this.getRandomZ(1.0), 0, 0.1, 0);
+        }
+
         if (this.entityData.get(IS_CHARGING_KI)) {
             for (int i = 0; i < 40; i++) {
                 double angle = this.random.nextDouble() * Math.PI * 2;
                 double radius = 0.5 + this.random.nextDouble() * 0.8;
                 double offsetX = Math.cos(angle) * radius;
                 double offsetZ = Math.sin(angle) * radius;
-                double velocityY = 0.5 + this.random.nextDouble() * 0.6;
-                double velocityX = offsetX * 0.15;
-                double velocityZ = offsetZ * 0.15;
 
-                this.level().addParticle(ParticleTypes.END_ROD,
-                        this.getX() + offsetX, this.getY() + (this.random.nextDouble() * 0.5), this.getZ() + offsetZ,
-                        velocityX, velocityY, velocityZ);
-
-                if (i % 4 == 0) {
-                    this.level().addParticle(ParticleTypes.FIREWORK,
-                            this.getX() + offsetX, this.getY() + 0.5, this.getZ() + offsetZ,
-                            velocityX * 1.5, velocityY * 1.2, velocityZ * 1.5);
+                if (isSSJ1 || isSSJ2) {
+                    double maxChargeHeight = isSSJ2 ? 6.5 : 3.5;
+                    double heightOffset = this.random.nextDouble() * maxChargeHeight;
+                    this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.95f, 0.1f), 2.5f),
+                            this.getX() + offsetX, this.getY() + 0.2 + heightOffset, this.getZ() + offsetZ, 0, 0, 0);
+                } else {
+                    double heightOffset = this.random.nextDouble() * 3.5;
+                    this.level().addParticle(ParticleTypes.END_ROD, this.getX() + offsetX, this.getY() + 0.2 + heightOffset, this.getZ() + offsetZ, 0, 0, 0);
                 }
             }
-            if (this.random.nextFloat() < 0.5f) {
-                this.level().addParticle(ParticleTypes.FLASH, this.getX(), this.getY() + 1.0, this.getZ(), 0, 0, 0);
+        }
+
+        if (this.entityData.get(HAS_AURA) && !this.entityData.get(IS_CHARGING_KI) && !this.entityData.get(IS_CHARGING_KAIOKEN) && !this.entityData.get(IS_CASTING_DRAGON_FIST)) {
+            if (isSSJ1 || isSSJ2) {
+                double auraRadius = isSSJ2 ? 0.7 : 0.6;
+                for (int i = 0; i < 8; i++) {
+                    double angle = this.random.nextDouble() * Math.PI * 2;
+                    double radius = 0.5 + this.random.nextDouble() * auraRadius;
+                    double offsetX = Math.cos(angle) * radius;
+                    double offsetZ = Math.sin(angle) * radius;
+                    double bodyHeight = this.random.nextDouble() * 2.8;
+
+                    this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.95f, 0.0f), 1.8f),
+                            this.getX() + offsetX, this.getY() + 0.2 + bodyHeight, this.getZ() + offsetZ, 0, 0, 0);
+                }
+
+                if (isSSJ1 && this.random.nextFloat() < 0.1f) {
+                    this.level().addParticle(ParticleTypes.ELECTRIC_SPARK, this.getRandomX(1.0), this.getRandomY(), this.getRandomZ(1.0), 0, 0, 0);
+                }
+
+            } else {
+                for (int i = 0; i < 4; i++) {
+                    double angle = this.random.nextDouble() * Math.PI * 2;
+                    double radius = 0.5 + this.random.nextDouble() * 0.5;
+                    double offsetX = Math.cos(angle) * radius;
+                    double offsetZ = Math.sin(angle) * radius;
+                    double velocityY = 0.2 + this.random.nextDouble() * 0.5;
+                    this.level().addParticle(ParticleTypes.END_ROD, this.getX() + offsetX, this.getY() + 0.2, this.getZ() + offsetZ, 0, velocityY, 0);
+                }
+            }
+        }
+
+        if (kaiokenLvl > 0 && !this.entityData.get(IS_CHARGING_KI) && !this.entityData.get(IS_CHARGING_KAIOKEN) && !this.entityData.get(IS_CASTING_DRAGON_FIST)) {
+            float scale = (kaiokenLvl >= 20) ? 1.8F : 1.2F;
+            int count = (kaiokenLvl >= 20) ? 15 : 8;
+            for (int i = 0; i < count; i++) {
+                double r = 1.0 * scale;
+                double a = this.random.nextDouble() * Math.PI * 2;
+                double ax = Math.cos(a) * r;
+                double az = Math.sin(a) * r;
+                double ay = this.random.nextDouble() * 2.5;
+                this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.0f, 0.0f), 2.0f * scale),
+                        this.getX() + ax, this.getY() + ay, this.getZ() + az, 0, 0.15, 0);
             }
         }
 
@@ -304,21 +545,6 @@ public class GokuEntity extends Monster {
                 this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.1f, 0.1f), 2.0f),
                         this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, -0.1, 0);
                 if (i % 3 == 0) this.level().addParticle(ParticleTypes.FLAME, this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, 0.05, 0);
-            }
-        }
-
-        int kaiokenLvl = this.entityData.get(KAIOKEN_LEVEL);
-        if (kaiokenLvl > 0) {
-            float scale = (kaiokenLvl == 20) ? 1.5F : 1.0F;
-            int count = (kaiokenLvl == 20) ? 15 : 8;
-            for (int i = 0; i < count; i++) {
-                double radius = 0.8 * scale;
-                double angle = this.random.nextDouble() * Math.PI * 2;
-                double offsetX = Math.cos(angle) * radius;
-                double offsetZ = Math.sin(angle) * radius;
-                double offsetY = this.random.nextDouble() * 2.2;
-                this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.0f, 0.0f), 1.5f * scale),
-                        this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, 0.1, 0);
             }
         }
 
@@ -345,10 +571,6 @@ public class GokuEntity extends Monster {
             }
         }
 
-        if (this.entityData.get(IS_POWERED_UP) && kaiokenLvl == 0 && !this.entityData.get(IS_CHARGING_KAIOKEN)) {
-            for (int i = 0; i < 3; i++) this.level().addParticle(ParticleTypes.END_ROD, this.getRandomX(0.8), this.getRandomY(), this.getRandomZ(0.8), 0, 0.1, 0);
-        }
-
         if (this.entityData.get(IS_CASTING_SOLAR)) {
             for (int i = 0; i < 10; i++) this.level().addParticle(ParticleTypes.FLASH, this.getRandomX(1.0), this.getRandomY() + 1.0, this.getRandomZ(1.0), 0, 0, 0);
         }
@@ -357,30 +579,52 @@ public class GokuEntity extends Monster {
         }
     }
 
-    private void resetPowerUp() { this.entityData.set(IS_POWERED_UP, false); this.powerUpDuration = 0; }
-
     class ChargeKaiokenGoal extends Goal {
         private final GokuEntity goku;
         private int timer;
 
-        public ChargeKaiokenGoal(GokuEntity goku) {
-            this.goku = goku;
-            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        public ChargeKaiokenGoal(GokuEntity goku) { this.goku = goku; this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+
+        @Override
+        public boolean canUse() {
+            return goku.pendingKaiokenLevel > 0 && goku.entityData.get(KAIOKEN_LEVEL) < goku.pendingKaiokenLevel;
         }
-        @Override public boolean canUse() { return goku.pendingKaiokenLevel > 0 && goku.entityData.get(KAIOKEN_LEVEL) == 0; }
-        @Override public void start() { this.timer = 20; goku.entityData.set(IS_CHARGING_KAIOKEN, true); goku.getNavigation().stop(); goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.KAIOKEN.get(), 3.0F, 1.0F); }
-        @Override public void tick() { this.timer--; }
+
+        @Override
+        public void start() {
+            this.timer = 20;
+            goku.entityData.set(IS_CHARGING_KAIOKEN, true);
+            goku.getNavigation().stop();
+            goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.KAIOKEN.get(), 10.0F, 1.0F);
+        }
+
+        @Override public void tick() {
+            this.timer--;
+            goku.setDeltaMovement(0, 0, 0);
+            goku.setNoGravity(true);
+        }
+
         @Override public boolean canContinueToUse() { return this.timer > 0; }
-        @Override public void stop() { goku.entityData.set(IS_CHARGING_KAIOKEN, false); goku.activateKaioken(goku.pendingKaiokenLevel); goku.pendingKaiokenLevel = 0; }
+
+        @Override
+        public void stop() {
+            goku.entityData.set(IS_CHARGING_KAIOKEN, false);
+            goku.activateKaioken(goku.pendingKaiokenLevel);
+            goku.pendingKaiokenLevel = 0;
+            goku.heal(goku.getMaxHealth() * 0.05F);
+        }
     }
 
     class GokuCombatGoal extends Goal {
         private final GokuEntity goku;
         private int stateTicks = 0;
-        // [MỚI] Thêm trạng thái METEOR_SMASH vào danh sách chiêu thức
-        private enum State { IDLE, MELEE, KI_BLAST, BARRAGE, KAME, SOLAR, GENKI_DAMA, METEOR_SMASH }
+        private int comboTicks = 0;
+
+        private enum State { IDLE, MELEE, KI_BLAST, BARRAGE, KAME, SOLAR, GENKI_DAMA, METEOR_SMASH, DRAGON_FIST }
         private State currentState = State.IDLE;
+
         private boolean isAirCombat = false;
+        private boolean isHighAltitudeAttack = false;
 
         public GokuCombatGoal(GokuEntity goku) { this.goku = goku; this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
@@ -393,6 +637,9 @@ public class GokuEntity extends Monster {
                 goku.entityData.set(IS_CASTING_GENKI_DAMA, false);
                 goku.entityData.set(GENKI_DAMA_TICKS, 0);
             }
+            goku.entityData.set(IS_CASTING_DRAGON_FIST, false);
+            goku.entityData.set(IS_CASTING_KAME, false);
+            goku.entityData.set(IS_CASTING_SOLAR, false);
             currentState = State.IDLE;
         }
 
@@ -403,7 +650,11 @@ public class GokuEntity extends Monster {
             goku.getLookControl().setLookAt(target, 60.0F, 60.0F);
             double distSq = goku.distanceToSqr(target);
 
-            if (currentState != State.GENKI_DAMA && goku.getRandom().nextFloat() < 0.12f) { performInstantTransmission(target, distSq); }
+            int form = goku.entityData.get(FORM_LEVEL);
+            float tpChance = form >= 2 ? 0.20f : 0.12f;
+            if (currentState != State.GENKI_DAMA && currentState != State.DRAGON_FIST && !isHighAltitudeAttack && goku.getRandom().nextFloat() < tpChance) {
+                performInstantTransmission(target, distSq);
+            }
 
             if (currentState == State.IDLE) { chooseNextAction(distSq); }
             else { executeState(target, distSq); }
@@ -412,83 +663,116 @@ public class GokuEntity extends Monster {
         private void chooseNextAction(double distSq) {
             float chance = goku.getRandom().nextFloat();
             LivingEntity target = goku.getTarget();
-            boolean isSuper = goku.entityData.get(IS_POWERED_UP) || goku.entityData.get(KAIOKEN_LEVEL) > 0;
+            int form = goku.entityData.get(FORM_LEVEL);
+            boolean isSuper = form >= 2 || goku.entityData.get(KAIOKEN_LEVEL) > 0;
             this.isAirCombat = goku.getRandom().nextFloat() < 0.5f || target.getY() > goku.getY() + 2;
+            this.isHighAltitudeAttack = false;
 
             if (isSuper) {
-                // ================= TRẠNG THÁI GỒNG KI / KAIOKEN =================
-                if (chance < 0.01f) {
-                    currentState = (distSq < 25.0D) ? State.SOLAR : State.MELEE; // 1% Thái Dương Hạ San
-                } else if (chance < 0.11f) {
-                    currentState = goku.onGround() ? State.GENKI_DAMA : State.MELEE; // 10% Genki Dama (0.01 -> 0.11)
-                } else if (chance < 0.25f) {
-                    currentState = State.KAME; // 14% Kamehameha (0.11 -> 0.25)
-                } else if (chance < 0.35f) {
-                    currentState = State.BARRAGE; // 10% Bắn Ki liên hoàn (0.25 -> 0.35)
-                } else if (chance < 0.41f) {
-                    currentState = State.METEOR_SMASH; // 6% Đập Búa Tạ (0.35 -> 0.41)
-                } else if (chance < 0.45f) {
-                    currentState = State.KI_BLAST; // 4% Bắn Ki 1 phát (0.41 -> 0.45)
-                } else {
-                    currentState = State.MELEE; // 55% Đánh thường (Từ 0.45 -> 1.00)
-                }
+                if (chance < 0.01f) { currentState = (distSq < 25.0D) ? State.SOLAR : State.MELEE; }
+                else if (chance < 0.03f) { currentState = State.DRAGON_FIST; }
+                else if (chance < 0.05f) { currentState = goku.onGround() ? State.GENKI_DAMA : State.MELEE; }
+                else if (chance < 0.15f) { currentState = State.KAME; }
+                else if (chance < 0.35f) { currentState = State.BARRAGE; }
+                else if (chance < 0.45f) { currentState = State.METEOR_SMASH; }
+                else if (chance < 0.65f) { currentState = State.KI_BLAST; }
+                else { currentState = State.MELEE; }
             } else {
-                // ================= TRẠNG THÁI BASE BÌNH THƯỜNG =================
-                if (chance < 0.01f) {
-                    currentState = (distSq < 25.0D) ? State.SOLAR : State.MELEE; // 1% Thái Dương Hạ San
-                } else if (chance < 0.11f) {
-                    currentState = State.METEOR_SMASH; // 10% Đập Búa Tạ (0.01 -> 0.11)
-                } else if (chance < 0.28f) {
-                    currentState = State.BARRAGE; // 17% Bắn Ki liên hoàn (0.11 -> 0.28)
-                } else if (chance < 0.45f) {
-                    currentState = State.KI_BLAST; // 17% Bắn Ki 1 phát (0.28 -> 0.45)
-                } else {
-                    currentState = State.MELEE; // 55% Đánh thường (Từ 0.45 -> 1.00)
-                }
+                if (chance < 0.01f) { currentState = (distSq < 25.0D) ? State.SOLAR : State.MELEE; }
+                else if (chance < 0.03f) { currentState = State.DRAGON_FIST; }
+                else if (chance < 0.05f) { currentState = goku.onGround() ? State.GENKI_DAMA : State.MELEE; }
+                else if (chance < 0.15f) { currentState = State.METEOR_SMASH; }
+                else if (chance < 0.25f) { currentState = State.KAME; }
+                else if (chance < 0.45f) { currentState = State.BARRAGE; }
+                else if (chance < 0.65f) { currentState = State.KI_BLAST; }
+                else { currentState = State.MELEE; }
             }
+
+            if ((currentState == State.KAME || currentState == State.BARRAGE || currentState == State.KI_BLAST)
+                    && goku.getRandom().nextFloat() < 0.30f) {
+                this.isHighAltitudeAttack = true;
+                this.isAirCombat = true;
+            }
+
             stateTicks = 0;
+            comboTicks = 0;
+        }
+
+        private void teleportHigh(LivingEntity target) {
+            double radius = 5.0 + goku.getRandom().nextDouble() * 15.0;
+            double angle = goku.getRandom().nextDouble() * Math.PI * 2;
+            double dx = target.getX() + Math.cos(angle) * radius;
+            double dz = target.getZ() + Math.sin(angle) * radius;
+            double dy = target.getY() + 15.0 + goku.getRandom().nextDouble() * 10.0;
+
+            goku.teleportTo(dx, dy, dz);
+            goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.TELEPORT.get(), 1.0F, 1.0F);
         }
 
         private void executeState(LivingEntity target, double distSq) {
             stateTicks++;
 
-            if (isAirCombat && currentState != State.GENKI_DAMA && currentState != State.IDLE) {
+            if (isAirCombat && currentState != State.GENKI_DAMA && currentState != State.DRAGON_FIST && currentState != State.IDLE) {
                 goku.setNoGravity(true);
-            } else if (currentState != State.GENKI_DAMA) {
+            } else if (currentState != State.GENKI_DAMA && currentState != State.DRAGON_FIST) {
                 goku.setNoGravity(false);
             }
 
             switch (currentState) {
-                // ================== CHIÊU MỚI: ĐẬP BÚA TẠ (METEOR SMASH) ==================
-                case METEOR_SMASH:
-                    if (stateTicks < 20) {
-                        // Giai đoạn 1: Chạy lại gần mục tiêu
-                        goku.getNavigation().moveTo(target, 1.8D);
-                        if (distSq <= 9.0D) { // Áp sát thành công (Khoảng cách < 3 block)
-                            // ĐẤM MÓC LÊN TRỜI!
-                            target.setDeltaMovement(target.getDeltaMovement().x, 1.5, target.getDeltaMovement().z); // Hất tung
-                            goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 1.5F, 1.0F);
-                            goku.doHurtTarget(target);
-                            stateTicks = 20; // Bỏ qua chạy, nhảy thẳng sang bước tiếp theo
+                case DRAGON_FIST:
+                    if (stateTicks == 1) {
+                        goku.getNavigation().stop();
+                        goku.entityData.set(IS_CASTING_DRAGON_FIST, true);
+                        goku.playSound(SoundEvents.ENDER_DRAGON_GROWL, 15.0F, 1.2F);
+                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_AURA.get(), 5.0F, 0.8F);
+                    }
+
+                    if (stateTicks < 30) {
+                        goku.setDeltaMovement(0, 0, 0);
+                        goku.setNoGravity(true);
+                    }
+
+                    if (stateTicks == 35) {
+                        goku.playSound(SoundEvents.GENERIC_EXPLODE, 10.0F, 1.0F);
+                        goku.playSound(SoundEvents.PLAYER_ATTACK_CRIT, 5.0F, 0.5F);
+
+                        float dfDamage = 40000.0F * goku.getPowerMultiplier();
+                        target.hurt(goku.level().damageSources().generic(), dfDamage);
+
+                        Vec3 dir = new Vec3(target.getX() - goku.getX(), 0, target.getZ() - goku.getZ()).normalize();
+                        for (int i = 0; i < 20; i++) {
+                            goku.level().addParticle(ParticleTypes.EXPLOSION, target.getX() + (goku.random.nextDouble()-0.5)*2, target.getY() + 1.0, target.getZ() + (goku.random.nextDouble()-0.5)*2, 0, 0, 0);
                         }
-                    } else if (stateTicks == 30) {
-                        // Giai đoạn 2: Sau nửa giây mục tiêu bay lên, Goku dịch chuyển theo
-                        goku.teleportTo(target.getX(), target.getY() + 2.5, target.getZ());
-                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.TELEPORT.get(), 1.0F, 1.0F);
-                    } else if (stateTicks == 35) {
-                        // Giai đoạn 3: Đập tay xuống (Smash)
-                        target.setDeltaMovement(0, -3.0, 0); // Phóng cắm đầu xuống đất cực mạnh
-                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 2.0F, 0.5F); // Tiếng đấm trầm, lực mạnh
 
-                        // CỘNG DỒN SÁT THƯƠNG RƠI: Ép game hiểu là mục tiêu rơi từ độ cao 40 block
-                        target.fallDistance += 40.0F;
+                        goku.teleportTo(target.getX() + dir.x * 5.0, target.getY(), target.getZ() + dir.z * 5.0);
 
-                        currentState = State.IDLE;
-                    } else if (stateTicks > 50) { // Phòng hờ lỗi kẹt state
+                        goku.level().explode(goku, target.getX(), target.getY() + 1.0, target.getZ(), 4.0F, Level.ExplosionInteraction.NONE);
+
+                        goku.entityData.set(IS_CASTING_DRAGON_FIST, false);
+                        goku.setNoGravity(false);
                         currentState = State.IDLE;
                     }
                     break;
-                // =========================================================================
+
+                case METEOR_SMASH:
+                    if (stateTicks < 20) {
+                        goku.getNavigation().moveTo(target, 1.8D);
+                        if (distSq <= 9.0D) {
+                            target.setDeltaMovement(target.getDeltaMovement().x, 1.5, target.getDeltaMovement().z);
+                            goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 1.5F, 1.0F);
+                            goku.doHurtTarget(target);
+                            stateTicks = 20;
+                        }
+                    } else if (stateTicks == 30) {
+                        goku.teleportTo(target.getX(), target.getY() + 2.5, target.getZ());
+                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.TELEPORT.get(), 1.0F, 1.0F);
+                    } else if (stateTicks == 35) {
+                        target.setDeltaMovement(0, -3.0, 0);
+                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 2.0F, 0.5F);
+                        target.fallDistance += 40.0F;
+                        currentState = State.IDLE;
+                    } else if (stateTicks > 50) { currentState = State.IDLE; }
+                    break;
 
                 case MELEE:
                     if (isAirCombat) {
@@ -498,40 +782,58 @@ public class GokuEntity extends Monster {
                         if (stateTicks % 5 == 1) goku.getNavigation().moveTo(target, 1.6D);
                     }
 
-                    if (distSq <= 7.0D || goku.getBoundingBox().inflate(0.5D).intersects(target.getBoundingBox())) {
-                        goku.doHurtTarget(target);
-                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 1.0F, 1.0F);
-                        currentState = State.IDLE;
+                    if (comboTicks > 0 || distSq <= 7.0D || goku.getBoundingBox().inflate(0.5D).intersects(target.getBoundingBox())) {
+                        comboTicks++;
+
+                        if (comboTicks % 2 == 1) {
+                            target.invulnerableTime = 0;
+                            goku.doHurtTarget(target);
+
+                            if (comboTicks >= 7) {
+                                goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_PUNCH.get(), 1.0F, 0.9F);
+                            } else {
+                                goku.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 0.8F, 1.2F + goku.random.nextFloat() * 0.3F);
+                            }
+                        }
+
+                        if (comboTicks >= 8) {
+                            comboTicks = 0;
+                            currentState = State.IDLE;
+                        }
                     }
-                    if (stateTicks > 40) currentState = State.IDLE;
+                    if (stateTicks > 40) { currentState = State.IDLE; comboTicks = 0; }
                     break;
 
                 case KI_BLAST:
-                    if (isAirCombat) goku.setDeltaMovement(0, 0, 0);
-                    else if (stateTicks == 1) goku.getNavigation().stop();
-
+                    if (stateTicks == 1) {
+                        if (isHighAltitudeAttack) { teleportHigh(target); goku.setDeltaMovement(0, 0, 0); }
+                        else if (!isAirCombat) { goku.getNavigation().stop(); }
+                    }
                     if (stateTicks == 5) { shootKi(target, false); currentState = State.IDLE; }
                     break;
 
                 case BARRAGE:
-                    if (isAirCombat) goku.setDeltaMovement(0, 0, 0);
-                    else if (stateTicks == 1) goku.getNavigation().stop();
-
+                    if (stateTicks == 1) {
+                        if (isHighAltitudeAttack) { teleportHigh(target); goku.setDeltaMovement(0, 0, 0); }
+                        else if (!isAirCombat) { goku.getNavigation().stop(); }
+                    }
                     if (stateTicks % 2 == 0 && stateTicks <= 12) shootKi(target, true);
                     if (stateTicks > 15) currentState = State.IDLE;
                     break;
 
                 case KAME:
                     if (stateTicks == 1) {
-                        goku.getNavigation().stop();
-                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.KAMEHAMEHA.get(), 2.0F, 1.0F);
+                        if (isHighAltitudeAttack) { teleportHigh(target); goku.setDeltaMovement(0, 0, 0); }
+                        else { goku.getNavigation().stop(); }
+                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.KAMEHAMEHA.get(), 5.0F, 1.0F);
                     }
 
-                    if (isAirCombat && stateTicks == 1) goku.setDeltaMovement(0, 0.8, 0);
+                    if (isAirCombat && !isHighAltitudeAttack && stateTicks == 1) goku.setDeltaMovement(0, 0.8, 0);
                     if (isAirCombat && stateTicks > 5) goku.setDeltaMovement(0, -0.02, 0);
 
                     goku.entityData.set(IS_CASTING_KAME, true);
-                    if (stateTicks == 25) { shootKame(target); goku.entityData.set(IS_CASTING_KAME, false); currentState = State.IDLE; }
+                    int castTime = 25;
+                    if (stateTicks == castTime) { shootKame(target); goku.entityData.set(IS_CASTING_KAME, false); currentState = State.IDLE; }
                     break;
 
                 case SOLAR:
@@ -551,7 +853,7 @@ public class GokuEntity extends Monster {
                         goku.getNavigation().stop();
                         goku.entityData.set(IS_CASTING_GENKI_DAMA, true);
                         goku.entityData.set(GENKI_DAMA_TICKS, 0);
-                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GENKIDAMA.get(), 3.0F, 1.0F);
+                        goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GENKIDAMA.get(), 100.0F, 1.0F);
                     }
                     goku.entityData.set(GENKI_DAMA_TICKS, stateTicks);
 
@@ -571,30 +873,38 @@ public class GokuEntity extends Monster {
         }
 
         private void performInstantTransmission(LivingEntity target, double distSq) {
-            BlockPos targetSurf = goku.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, target.blockPosition());
-            double yOffset = isAirCombat ? targetSurf.getY() + 5.0D : targetSurf.getY();
+            double yOffset;
+            Vec3 targetPos = target.position();
+
+            if (isAirCombat || Math.abs(goku.getY() - target.getY()) > 4.0) {
+                yOffset = targetPos.y + (goku.random.nextDouble() * 4.0);
+            } else {
+                yOffset = targetPos.y;
+            }
 
             Vec3 pos;
             if (distSq > 400.0D || goku.getRandom().nextFloat() < 0.5f) {
-                pos = new Vec3(targetSurf.getX() + (goku.random.nextDouble()-0.5)*4, yOffset, targetSurf.getZ() + (goku.random.nextDouble()-0.5)*4);
+                pos = new Vec3(targetPos.x + (goku.random.nextDouble() - 0.5) * 5, yOffset, targetPos.z + (goku.random.nextDouble() - 0.5) * 5);
             } else {
-                BlockPos gokuSurf = goku.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, goku.blockPosition());
-                double gokuYOffset = isAirCombat ? gokuSurf.getY() + 5.0D : gokuSurf.getY();
-                pos = new Vec3(gokuSurf.getX() + (goku.random.nextDouble()-0.5)*30, gokuYOffset, gokuSurf.getZ() + (goku.random.nextDouble()-0.5)*30);
+                pos = new Vec3(targetPos.x + (goku.random.nextDouble() - 0.5) * 25, yOffset + 2.0, targetPos.z + (goku.random.nextDouble() - 0.5) * 25);
             }
+
             goku.teleportTo(pos.x, pos.y, pos.z);
             goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.TELEPORT.get(), 1.0F, 1.0F);
         }
 
         private void shootKi(LivingEntity target, boolean isBarrage) {
             KiBlastEntity blast = new KiBlastEntity(goku.level(), goku);
+            int form = goku.entityData.get(FORM_LEVEL);
+            float speedMulti = form == 3 ? 2.0F : (form == 2 ? 1.5F : 1.0F);
+
             blast.setDamageMultiplier(goku.getPowerMultiplier());
             if (isBarrage) {
                 blast.setBarrage(true);
-                blast.shoot(target.getX() - goku.getX() + (goku.random.nextDouble() - 0.5) * 2.0, target.getY(0.5D) - goku.getY(0.5D) + (goku.random.nextDouble() - 0.5) * 1.5, target.getZ() - goku.getZ() + (goku.random.nextDouble() - 0.5) * 2.0, 3.5F, 0.0F);
+                blast.shoot(target.getX() - goku.getX() + (goku.random.nextDouble() - 0.5) * 2.0, target.getY(0.5D) - goku.getY(0.5D) + (goku.random.nextDouble() - 0.5) * 1.5, target.getZ() - goku.getZ() + (goku.random.nextDouble() - 0.5) * 2.0, 3.5F * speedMulti, 0.0F);
                 goku.playSound(SoundEvents.FIRECHARGE_USE, 0.8F, 1.5F);
             } else {
-                blast.shoot(target.getX() - goku.getX(), target.getY(0.5D) - goku.getY(0.5D), target.getZ() - goku.getZ(), 2.5F, 0.0F);
+                blast.shoot(target.getX() - goku.getX(), target.getY(0.5D) - goku.getY(0.5D), target.getZ() - goku.getZ(), 2.5F * speedMulti, 0.0F);
                 goku.playSound(SoundEvents.FIRECHARGE_USE, 1.0F, 1.0F);
             }
             goku.level().addFreshEntity(blast);
@@ -602,16 +912,20 @@ public class GokuEntity extends Monster {
 
         private void shootKame(LivingEntity target) {
             KamehamehaEntity beam = new KamehamehaEntity(goku.level(), goku);
+            int form = goku.entityData.get(FORM_LEVEL);
+            float speedMulti = form == 3 ? 2.5F : (form == 2 ? 1.5F : 1.0F);
             beam.setDamageMultiplier(goku.getPowerMultiplier());
-            beam.shoot(target.getX() - goku.getX(), target.getY(0.5D) - goku.getY(0.5D), target.getZ() - goku.getZ(), 4.0F, 0.0F);
+            beam.shoot(target.getX() - goku.getX(), target.getY(0.5D) - goku.getY(0.5D), target.getZ() - goku.getZ(), 4.0F * speedMulti, 0.0F);
             goku.level().addFreshEntity(beam);
         }
 
         private void shootGenkiDama(LivingEntity target) {
             GenkiDamaEntity ball = new GenkiDamaEntity(goku.level(), goku);
+            int form = goku.entityData.get(FORM_LEVEL);
+            float speedMulti = form >= 2 ? 1.5F : 1.0F;
             ball.setDamageMultiplier(goku.getPowerMultiplier());
             ball.setPos(goku.getX(), goku.getY() + 8.0, goku.getZ());
-            ball.shoot(target.getX() - goku.getX(), target.getY() - (goku.getY() + 8.0), target.getZ() - goku.getZ(), 1.0F, 0.0F);
+            ball.shoot(target.getX() - goku.getX(), target.getY() - (goku.getY() + 8.0), target.getZ() - goku.getZ(), 1.0F * speedMulti, 0.0F);
             goku.level().addFreshEntity(ball);
         }
 
@@ -630,18 +944,119 @@ public class GokuEntity extends Monster {
     class ChargeKiGoal extends Goal {
         private final GokuEntity goku;
         private int timer;
+        private boolean isInitialTransformation;
+
         public ChargeKiGoal(GokuEntity goku) { this.goku = goku; this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
         @Override
         public boolean canUse() {
-            if (goku.getTarget() == null || goku.entityData.get(IS_POWERED_UP)) return false;
+            if (goku.getTarget() == null) return false;
+            if (goku.entityData.get(IS_CHARGING_KI)) return false;
+            if (goku.entityData.get(IS_TRANSFORMING)) return true;
+            if (goku.entityData.get(HAS_AURA)) return false;
+            if (goku.kiChargeCooldown > 0) return false;
+
             float healthPct = goku.getHealth() / goku.getMaxHealth();
-            return goku.combatTimer > 1200 || healthPct <= 0.75f;
+            boolean timeToCharge = false;
+
+            if (goku.combatTimer >= 1200) {
+                timeToCharge = true;
+            }
+            else if (healthPct <= 0.75f && !goku.used75Charge) {
+                timeToCharge = true;
+            }
+
+            return timeToCharge;
         }
 
-        @Override public void start() { this.timer = 20; goku.entityData.set(IS_CHARGING_KI, true); goku.getNavigation().stop(); goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_AURA.get(), 2.0F, 1.0F); }
-        @Override public void tick() { this.timer--; }
-        @Override public boolean canContinueToUse() { return this.timer > 0; }
-        @Override public void stop() { goku.entityData.set(IS_CHARGING_KI, false); goku.entityData.set(IS_POWERED_UP, true); goku.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(300.0D); goku.playSound(SoundEvents.GENERIC_EXPLODE, 2.0F, 1.0F); }
+        @Override
+        public void start() {
+            this.isInitialTransformation = goku.entityData.get(IS_TRANSFORMING);
+            this.timer = this.isInitialTransformation ? 30 : 40;
+
+            if (!this.isInitialTransformation && goku.getHealth() / goku.getMaxHealth() <= 0.75f) {
+                goku.used75Charge = true;
+            }
+
+            goku.entityData.set(IS_CHARGING_KI, true);
+            if (this.isInitialTransformation) {
+                goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_SCREAM_SSJ1.get(), 100.0F, 1.0F);
+                goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.SSJ1.get(), 100.0F, 1.0F);
+            } else {
+                goku.playSound(hniht203.dragonball.dragonballmod.Dragonballmod.GOKU_AURA.get(), 10.0F, 1.0F);
+            }
+            goku.getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            this.timer--;
+
+            goku.setDeltaMovement(0, 0, 0);
+            goku.setNoGravity(true);
+
+            if (this.isInitialTransformation) {
+                if (timer % 4 == 0) {
+                    BlockPos pos = goku.blockPosition().below();
+                    BlockState ground = goku.level().getBlockState(pos);
+                    for (int i = 0; i < 10; i++) {
+                        double dx = (goku.random.nextDouble() - 0.5) * 8.0;
+                        double dz = (goku.random.nextDouble() - 0.5) * 8.0;
+                        goku.level().addParticle(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, ground),
+                                goku.getX() + dx, goku.getY(), goku.getZ() + dz, 0, 0.4 + goku.random.nextDouble(), 0);
+                    }
+                }
+
+                if (timer % 25 == 0 && goku.random.nextBoolean()) {
+                    net.minecraft.world.entity.LightningBolt lightning = EntityType.LIGHTNING_BOLT.create(goku.level());
+                    if (lightning != null) {
+                        lightning.moveTo(Vec3.atBottomCenterOf(goku.blockPosition().offset(goku.random.nextInt(16)-8, 0, goku.random.nextInt(16)-8)));
+                        lightning.setVisualOnly(true);
+                        goku.level().addFreshEntity(lightning);
+                    }
+                }
+            }
+        }
+
+        @Override
+        public boolean canContinueToUse() { return this.timer > 0; }
+
+        @Override
+        public void stop() {
+            goku.entityData.set(IS_CHARGING_KI, false);
+
+            goku.entityData.set(HAS_AURA, true);
+            goku.auraDuration = 0;
+
+            int currentForm = goku.entityData.get(FORM_LEVEL);
+            goku.updateStatsByForm(currentForm, false);
+
+            goku.combatTimer = 0;
+            goku.kiChargeCooldown = 20;
+
+            if (this.isInitialTransformation) {
+                goku.entityData.set(IS_TRANSFORMING, false);
+                goku.updateStatsByForm(currentForm, true);
+
+                goku.playSound(SoundEvents.GENERIC_EXPLODE, 10.0F, 0.8F);
+
+                List<LivingEntity> near = goku.level().getEntitiesOfClass(LivingEntity.class, goku.getBoundingBox().inflate(16.0D));
+                for (LivingEntity e : near) {
+                    if (e != goku) {
+                        e.hurt(goku.damageSources().mobAttack(goku), 50000.0F);
+                        e.setDeltaMovement(e.getDeltaMovement().add((e.getX() - goku.getX()) * 0.5, 1.5, (e.getZ() - goku.getZ()) * 0.5));
+                    }
+                }
+
+                for (int i = 0; i < 360; i += 4) {
+                    double angle = Math.toRadians(i);
+                    goku.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1.0f, 0.9f, 0.1f), 4.0f),
+                            goku.getX(), goku.getY() + 1.0, goku.getZ(),
+                            Math.cos(angle) * 1.5, 0, Math.sin(angle) * 1.5);
+                }
+            } else {
+                goku.heal(goku.getMaxHealth() * 0.03F);
+            }
+        }
     }
 }
