@@ -80,8 +80,23 @@ public class Dragonballmod {
     public static final RegistryObject<SoundEvent> GOKU_SCREAM_SSJ1 = SOUND_EVENTS.register("goku_scream_ssj1",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "goku_scream_ssj1")));
 
-    public static final RegistryObject<SoundEvent> SSJ1 = SOUND_EVENTS.register("ssj1",
-            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "ssj1")));
+    public static final RegistryObject<SoundEvent> SSJ1 = SOUND_EVENTS.register("sound_aura_ssj",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj")));
+
+    public static final RegistryObject<SoundEvent> SSJ1_REPEAT = SOUND_EVENTS.register("sound_aura_ssj_repeat",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj_repeat")));
+
+    public static final RegistryObject<SoundEvent> SSJ2 = SOUND_EVENTS.register("sound_aura_ssj2",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj")));
+
+    public static final RegistryObject<SoundEvent> SSJ2_REPEAT = SOUND_EVENTS.register("sound_aura_ssj2_repeat",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj2_repeat")));
+
+    public static final RegistryObject<SoundEvent> SSJ3 = SOUND_EVENTS.register("ssj3",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "ssj3")));
+
+
+
 
     public Dragonballmod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();

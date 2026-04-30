@@ -36,14 +36,40 @@
     "sounds": [ "dragonballmod:goku_scream_ssj1" ]
   },
 
-  "ssj1": {
+  "sound_aura_ssj": {
     "category": "hostile",
     "sounds": [
-      "dragonballmod:ssj1"
+      "dragonballmod:sound_aura_ssj"
+    ]
+  },
+
+  "sound_aura_ssj_repeat": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_ssj_repeat"
+    ]
+  },
+
+  "sound_aura_ssj2": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_ssj2"
+    ]
+  },
+
+  "sound_aura_ssj2_repeat": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_ssj2_repeat"
+    ]
+  },
+
+  "ssj3": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:ssj3"
     ]
   }
-
-
 
 
 
