@@ -13,6 +13,11 @@ public class GokuRenderer extends MobRenderer<GokuEntity, HumanoidModel<GokuEnti
     private static final ResourceLocation SSJ_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssj1.png");
     private static final ResourceLocation SSJ2_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssj2.png");
     private static final ResourceLocation SSJ3_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssj3.png");
+    private static final ResourceLocation SSJ4_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssj4.png");
+    private static final ResourceLocation SSJG_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssjg.png");
+    private static final ResourceLocation SSJB_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ssjb.png");
+    private static final ResourceLocation UI_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/ui.png");
+    private static final ResourceLocation MUI_TEXTURE = new ResourceLocation("dragonballmod", "textures/entity/mui.png");
 
     public GokuRenderer(EntityRendererProvider.Context context) {
         super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.5f);
@@ -22,8 +27,17 @@ public class GokuRenderer extends MobRenderer<GokuEntity, HumanoidModel<GokuEnti
     public ResourceLocation getTextureLocation(GokuEntity entity) {
         int form = entity.getEntityData().get(GokuEntity.FORM_LEVEL);
 
-        // Nếu bạn test SSJ3 (form == 4) thì mở dòng dưới ra nhé:
-        if (form == 4) {
+        if (form == 9) {
+            return MUI_TEXTURE;
+        } else if (form == 8) {
+            return UI_TEXTURE;
+        } else if (form == 7) {
+            return SSJB_TEXTURE;
+        } else if (form == 6) {
+            return SSJG_TEXTURE;
+        } else if (form == 5) {
+            return SSJ4_TEXTURE;
+        } else if (form == 4) {
             return SSJ3_TEXTURE;
         } else if (form == 3) {
             return SSJ2_TEXTURE;

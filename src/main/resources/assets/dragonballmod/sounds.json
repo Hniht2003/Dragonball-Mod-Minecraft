@@ -69,8 +69,13 @@
     "sounds": [
       "dragonballmod:ssj3"
     ]
+  },
+
+  "heavy_punch": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:heavy_punch"
+    ]
   }
-
-
 
 }

@@ -80,6 +80,9 @@ public class Dragonballmod {
     public static final RegistryObject<SoundEvent> GOKU_SCREAM_SSJ1 = SOUND_EVENTS.register("goku_scream_ssj1",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "goku_scream_ssj1")));
 
+    public static final RegistryObject<SoundEvent> HEAVY_PUNCH = SOUND_EVENTS.register("heavy_punch",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "heavy_punch")));
+
     public static final RegistryObject<SoundEvent> SSJ1 = SOUND_EVENTS.register("sound_aura_ssj",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj")));
 
