@@ -98,8 +98,29 @@ public class Dragonballmod {
     public static final RegistryObject<SoundEvent> SSJ3 = SOUND_EVENTS.register("ssj3",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "ssj3")));
 
+    public static final RegistryObject<SoundEvent> SSJG_REPEAT = SOUND_EVENTS.register("sound_aura_ssjg_repeat",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssjg_repeat")));
 
+    public static final RegistryObject<SoundEvent> OPENING_UI = SOUND_EVENTS.register("opening_ui",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "opening_ui")));
 
+    public static final RegistryObject<SoundEvent> OPENING_UI_2 = SOUND_EVENTS.register("opening_ui_2",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "opening_ui_2")));
+
+    public static final RegistryObject<SoundEvent> AURA_UI = SOUND_EVENTS.register("sound_aura_ui",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ui")));
+
+    public static final RegistryObject<SoundEvent> OPENING_MUI = SOUND_EVENTS.register("opening_mui",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "opening_mui")));
+
+    public static final RegistryObject<SoundEvent> OPENING_MUI_2 = SOUND_EVENTS.register("opening_mui_2",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "opening_mui_2")));
+
+    public static final RegistryObject<SoundEvent> sound_MUI_roar = SOUND_EVENTS.register("sound_mui_roar",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_mui_roar")));
+
+    public static final RegistryObject<SoundEvent> AURA_MUI = SOUND_EVENTS.register("sound_aura_mui",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_mui")));
 
     public Dragonballmod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();

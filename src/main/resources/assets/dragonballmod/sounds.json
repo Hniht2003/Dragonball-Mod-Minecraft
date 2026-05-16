@@ -76,6 +76,60 @@
     "sounds": [
       "dragonballmod:heavy_punch"
     ]
-  }
+  },
 
+  "sound_aura_ssjg_repeat": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_ssjg_repeat"
+    ]
+  },
+
+  "opening_ui": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:opening_ui"
+    ]
+  },
+
+  "opening_ui_2": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:opening_ui_2"
+    ]
+  },
+
+  "sound_aura_ui": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_ui"
+    ]
+  },
+  "opening_mui": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:opening_mui"
+    ]
+  },
+
+  "opening_mui_2": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:opening_mui_2"
+    ]
+  },
+
+  "sound_mui_roar": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_mui_roar"
+    ]
+  },
+
+  "sound_aura_mui": {
+    "category": "hostile",
+    "sounds": [
+      "dragonballmod:sound_aura_mui"
+    ]
+  }
 }
