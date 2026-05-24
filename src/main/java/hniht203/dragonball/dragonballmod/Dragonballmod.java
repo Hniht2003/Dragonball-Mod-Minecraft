@@ -122,6 +122,12 @@ public class Dragonballmod {
     public static final RegistryObject<SoundEvent> AURA_MUI = SOUND_EVENTS.register("sound_aura_mui",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_mui")));
 
+    public static final RegistryObject<SoundEvent> MUI_PUNCH = SOUND_EVENTS.register("mui_punch",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "mui_punch")));
+
+    public static final RegistryObject<SoundEvent> GOKU_PUNCHES = SOUND_EVENTS.register("goku_punches",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "goku_punches")));
+
     public Dragonballmod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITIES.register(modEventBus);

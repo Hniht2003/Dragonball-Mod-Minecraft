@@ -1,5 +1,11 @@
-build/
-.gradle/
+# Thư mục rác sinh ra lúc chạy game
 run/
-bin/
-*.log
+build/
+out/
+.gradle/
+.jdks/
+logs/
+
+# Thư mục cá nhân của IntelliJ (của riêng máy ông, k đưa lên mạng)
+.idea/
+*.iml
