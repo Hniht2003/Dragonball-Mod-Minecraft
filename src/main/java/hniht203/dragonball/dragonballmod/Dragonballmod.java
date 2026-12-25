@@ -90,7 +90,7 @@ public class Dragonballmod {
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj_repeat")));
 
     public static final RegistryObject<SoundEvent> SSJ2 = SOUND_EVENTS.register("sound_aura_ssj2",
-            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj")));
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj2")));
 
     public static final RegistryObject<SoundEvent> SSJ2_REPEAT = SOUND_EVENTS.register("sound_aura_ssj2_repeat",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(MODID, "sound_aura_ssj2_repeat")));
@@ -133,6 +133,7 @@ public class Dragonballmod {
         ENTITIES.register(modEventBus);
         ITEMS.register(modEventBus);
         SOUND_EVENTS.register(modEventBus);
+        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.COMMON, hniht203.dragonball.dragonballmod.config.DbConfig.SPEC);
         modEventBus.addListener(this::addCreative);
     }
 

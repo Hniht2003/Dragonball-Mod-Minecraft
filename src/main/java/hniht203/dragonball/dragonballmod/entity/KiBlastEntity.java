@@ -1,5 +1,9 @@
 package hniht203.dragonball.dragonballmod.entity;
 
+import hniht203.dragonball.dragonballmod.fx.FxBudget;
+
+import hniht203.dragonball.dragonballmod.skill.BlockBreaker;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.EntityType;
@@ -60,7 +64,7 @@ public class KiBlastEntity extends ThrowableItemProjectile {
 
             AABB boundingBox = this.getBoundingBox().inflate(explosionRadius);
             List<LivingEntity> nearbyEntities = this.level().getEntitiesOfClass(LivingEntity.class, boundingBox);
-            LivingEntity shooter = (LivingEntity) this.getOwner();
+            LivingEntity shooter = this.getOwner() instanceof LivingEntity owner ? owner : null;
 
             for (LivingEntity entity : nearbyEntities) {
                 if (entity == shooter) continue;
@@ -73,7 +77,8 @@ public class KiBlastEntity extends ThrowableItemProjectile {
 
             // Hiệu ứng hình ảnh nổ to hơn nếu là Super Ki
             float explosionPower = isSuper ? 6.0F : 2.5F;
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), explosionPower, Level.ExplosionInteraction.MOB);
+            this.level().explode(this, this.getX(), this.getY(), this.getZ(), explosionPower, Level.ExplosionInteraction.NONE);
+            BlockBreaker.queueSphere((ServerLevel) this.level(), this.blockPosition(), isSuper ? 5 : 3, BlockBreaker.Mode.NORMAL);
             this.discard();
         }
     }
@@ -82,10 +87,11 @@ public class KiBlastEntity extends ThrowableItemProjectile {
     @Override
     public void tick() {
         super.tick();
+        if (!this.level().isClientSide && this.tickCount > 60) { this.discard(); return; }
         if (this.level().isClientSide) {
             Vector3f yellowAura = new Vector3f(1.0f, 0.8f, 0.0f);
             // Nếu là Super, tạo nhiều hạt hơn gấp đôi
-            int particleCount = isSuper ? 30 : 15;
+            int particleCount = isSuper ? 12 : 6;
             float particleSize = (isSuper ? 5.0f : 2.5f) * (isBarrage ? 0.8f : 1.0f);
 
             for (int i = 0; i < particleCount; i++) {
@@ -95,7 +101,7 @@ public class KiBlastEntity extends ThrowableItemProjectile {
                 double offsetZ = (this.random.nextDouble() - 0.5) * spread;
 
                 // Hiển thị hạt
-                this.level().addParticle(new DustParticleOptions(yellowAura, particleSize),
+                FxBudget.add(this.level(), FxBudget.dust(yellowAura, particleSize),
                         this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, 0, 0);
             }
         }

@@ -61,3 +61,11 @@ mandatory = true
 versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
+
+# GeckoLib: thư viện hoạt ảnh, người chơi cần cài kèm khi dùng mod
+[[dependencies."${mod_id}"]]
+modId = "geckolib"
+mandatory = true
+versionRange = "[4.8.3,)"
+ordering = "AFTER"
+side = "BOTH"

@@ -69,6 +69,11 @@ minecraft {
             // "REGISTRYDUMP": For getting the contents of all registries.
             property 'forge.logging.markers', 'REGISTRIES'
 
+            // Cần cho GeckoLib (và mọi mod có Mixin) khi chạy thử trong IntelliJ:
+            // đổi tên hàm dạng mã hoá (m_xxxxx) sang tên đọc được theo file bản đồ Gradle đã tạo
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+
 
             // Recommended logging level for the console
             // You can set various levels here.
@@ -113,6 +118,10 @@ minecraft {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    // Thư viện mod đặt trong thư mục libs/ (GeckoLib)
+    flatDir {
+        dir 'libs'
+    }
     // Put repositories for dependencies here
     // ForgeGradle automatically adds the Forge maven and Maven Central for you
 
@@ -130,6 +139,9 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // GeckoLib: hoạt ảnh cho nhân vật (file jar nằm ở libs/geckolib-forge-1.20.1-4.8.3.jar)
+    implementation fg.deobf("blank:geckolib-forge-1.20.1:4.8.3")
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly fg.deobf("mezz.jei:jei-${mc_version}-common-api:${jei_version}")

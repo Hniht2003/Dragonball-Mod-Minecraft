@@ -1,6 +1,10 @@
 package hniht203.dragonball.dragonballmod.entity;
 
+import hniht203.dragonball.dragonballmod.fx.FxBudget;
+
+import hniht203.dragonball.dragonballmod.skill.BlockBreaker;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.EntityType;
@@ -39,18 +43,19 @@ public class KamehamehaEntity extends ThrowableItemProjectile {
     @Override
     public void tick() {
         super.tick();
+        if (!this.level().isClientSide && this.tickCount > 80) { this.discard(); return; }
         if (this.level().isClientSide) {
             Vector3f cyanColor = new Vector3f(0.0f, 1.0f, 1.0f);
-            for (int i = 0; i < 50; i++) {
+            for (int i = 0; i < 14; i++) {
                 double offsetX = (this.random.nextDouble() - 0.5) * 4.0;
                 double offsetY = (this.random.nextDouble() - 0.5) * 4.0;
                 double offsetZ = (this.random.nextDouble() - 0.5) * 4.0;
 
-                this.level().addParticle(new net.minecraft.core.particles.DustParticleOptions(cyanColor, 5.0f),
+                FxBudget.add(this.level(), FxBudget.dust(cyanColor, 3.5f),
                         this.getX() + offsetX, this.getY() + offsetY, this.getZ() + offsetZ, 0, 0, 0);
 
-                if (i % 5 == 0) {
-                    this.level().addParticle(net.minecraft.core.particles.ParticleTypes.FLASH,
+                if (i % 5 == 0 && i < 10) {
+                    FxBudget.add(this.level(), net.minecraft.core.particles.ParticleTypes.FLASH,
                             this.getX(), this.getY(), this.getZ(), 0, 0, 0);
                 }
             }
@@ -65,7 +70,7 @@ public class KamehamehaEntity extends ThrowableItemProjectile {
             // Sát thương thực thể
             AABB area = this.getBoundingBox().inflate(12.0D);
             this.level().getEntitiesOfClass(LivingEntity.class, area).forEach(e -> {
-                if (e != this.getOwner()) e.hurt(this.damageSources().magic(), damage);
+                if (e != this.getOwner()) e.hurt(this.damageSources().indirectMagic(this, this.getOwner()), damage);
             });
 
             // [MỚI] TIA LASER PHÁ HỦY ĐỊA HÌNH
@@ -74,30 +79,24 @@ public class KamehamehaEntity extends ThrowableItemProjectile {
             int length = 50; // Chiều dài đường hầm khoét được
             int radius = 5;  // Độ rộng của tia Kame
 
-            // Khoét một đường hầm hình trụ dọc theo hướng bay
+            // Khoét đường hầm: xếp vào hàng đợi, phá dần mỗi tick (không giật lag)
+            java.util.Set<BlockPos> tunnel = new java.util.LinkedHashSet<>();
             for (int step = 0; step < length; step++) {
                 Vec3 centerAtStep = impactPos.add(direction.scale(step));
-
                 for (int x = -radius; x <= radius; x++) {
                     for (int y = -radius; y <= radius; y++) {
                         for (int z = -radius; z <= radius; z++) {
-                            // Tạo thành hình trụ tròn
                             if (x * x + y * y + z * z <= radius * radius) {
-                                BlockPos targetPos = BlockPos.containing(centerAtStep.x + x, centerAtStep.y + y, centerAtStep.z + z);
-                                BlockState state = this.level().getBlockState(targetPos);
-
-                                // Nếu không phải Không Khí VÀ không phải Đá Nền (Bedrock) -> Phá hủy!
-                                if (!state.isAir() && !state.is(Blocks.BEDROCK)) {
-                                    this.level().setBlockAndUpdate(targetPos, Blocks.AIR.defaultBlockState());
-                                }
+                                tunnel.add(BlockPos.containing(centerAtStep.x + x, centerAtStep.y + y, centerAtStep.z + z));
                             }
                         }
                     }
                 }
             }
+            BlockBreaker.queueAll((ServerLevel) this.level(), tunnel, BlockBreaker.Mode.TUNNEL);
 
             // Nổ kèm hiệu ứng mồi
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 10.0F, Level.ExplosionInteraction.MOB);
+            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 10.0F, Level.ExplosionInteraction.NONE);
             this.discard();
         }
     }
